@@ -1,1 +1,247 @@
-1
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作品交付室</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dfe4e7;--panel:#f5f7f8;--ink:#1c2b36;--mute:#5d6e7a;--line:#c3ccd2;--acc:#2a6f8f;--hot:#d9822b}
+*{box-sizing:border-box}
+body{margin:0;font:400 15px/1.6 "Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button,input{font:inherit}
+.hide{display:none!important}
+header{display:flex;align-items:center;gap:12px;padding:14px 28px;background:var(--ink);color:#fff}
+header h1{font-size:18px;font-weight:900;margin:0;flex:1;letter-spacing:.04em}
+.btn{border:0;border-radius:6px;padding:8px 16px;background:var(--acc);color:#fff;cursor:pointer;font-weight:500}
+.btn.ghost{background:transparent;border:1px solid currentColor}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+main{max-width:1180px;margin:0 auto;padding:28px}
+#login{min-height:100vh;display:grid;place-items:center}
+.box{background:var(--panel);padding:36px;border-radius:10px;width:min(360px,92vw);display:grid;gap:12px}
+.box h2{margin:0 0 4px;font-size:28px;font-weight:900}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.err{color:#b3261e;min-height:1.4em;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:22px}
+.card{background:var(--panel);border-radius:8px;overflow:hidden;cursor:pointer;border:1px solid var(--line);transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.thumb{aspect-ratio:16/9;background:#1c2b36 center/cover;border-bottom:5px solid var(--hot)}
+.card .in{padding:12px 14px}
+.card h3{margin:0;font-size:16px}
+.tags{color:var(--acc);font-size:13px;margin:2px 0}
+.time{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.empty{padding:60px;text-align:center;color:var(--mute)}
+#detail iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;background:#000}
+#detail h2{font-size:30px;font-weight:900;margin:16px 0 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#ov{position:fixed;inset:0;background:rgba(28,43,54,.82);display:grid;place-items:center;z-index:9}
+#ov .box{text-align:center}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .25s}
+.bar.ind i{width:35%;animation:slide 1.1s ease-in-out infinite alternate}
+@keyframes slide{to{margin-left:65%}}
+.pct{font-size:40px;font-weight:900;font-variant-numeric:tabular-nums}
+#ed{position:fixed;inset:0;background:rgba(28,43,54,.6);display:grid;place-items:center;z-index:8}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <div class="box">
+    <h2>作品交付室</h2>
+    <input id="u" placeholder="帳號" autocomplete="username">
+    <input id="p" type="password" placeholder="密碼" autocomplete="current-password">
+    <div class="err" id="le"></div>
+    <button class="btn" id="lb">登入</button>
+  </div>
+</section>
+
+<div id="app" class="hide">
+  <header>
+    <h1>作品交付室</h1>
+    <span id="who"></span>
+    <button class="btn ghost" id="addUser">新增客戶帳號</button>
+    <button class="btn" id="newP">新增專案</button>
+    <button class="btn ghost" id="out">登出</button>
+  </header>
+  <main>
+    <div id="lobby"><div class="grid" id="grid"></div></div>
+    <div id="detail" class="hide">
+      <button class="btn ghost" id="back" style="color:var(--ink);margin-bottom:14px">返回大廳</button>
+      <iframe id="pv" allow="autoplay; fullscreen" allowfullscreen></iframe>
+      <h2 id="dt"></h2><div class="tags" id="dg"></div><div class="time" id="dd"></div>
+      <div class="row">
+        <button class="btn" id="dl">下載影片</button>
+        <button class="btn ghost adm" id="rep" style="color:var(--ink)">上傳修正版</button>
+        <button class="btn ghost adm" id="edit" style="color:var(--ink)">編輯資訊</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="ed" class="hide"><div class="box">
+  <h2 id="et">新增專案</h2>
+  <input id="t1" placeholder="影片標題">
+  <input id="t2" placeholder="#標註（用空白分隔，例：#婚禮 #精華）">
+  <input id="t3" placeholder="客戶帳號">
+  <input id="f1" type="file" accept="video/*">
+  <div class="err" id="ee"></div>
+  <div class="row" style="margin:0"><button class="btn" id="sv">儲存</button><button class="btn ghost" id="cx" style="color:var(--ink)">取消</button></div>
+</div></div>
+
+<div id="ov" class="hide"><div class="box">
+  <div id="ot" style="font-weight:500"></div>
+  <div class="pct" id="op">0%</div>
+  <div class="bar" id="ob"><i></i></div>
+  <div class="time" id="os"></div>
+</div></div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbxuM-uCXW_6bdMdwXL7Y7YpkYEXijtk8mc_1EaRcRidSL8qHCcNwbusZW_oRpCJxnoW/exec';  // Apps Script 網頁應用程式網址
+const KEY = 'AIzaSyAbWAhQ-QdhXD_l3RAJzcdmcNznmzbjOTM';                                // 僅用於下載，請限制 GitHub Pages 網域
+
+const $ = s => document.querySelector(s);
+let S = null, items = [], cur = null, editing = null;
+try { S = JSON.parse(localStorage.getItem('s')); } catch (e) {}
+
+async function call(a, d = {}) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ a, token: S && S.token, ...d }) });
+  const j = await r.json();
+  if (j.error) { if (j.error === '登入已過期') logout(); throw Error(j.error); }
+  return j;
+}
+const fmt = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
+const tagsOf = s => String(s || '').split(/[\s,，]+/).filter(Boolean).map(t => t.startsWith('#') ? t : '#' + t).join(' ');
+const when = d => d ? new Date(d).toLocaleString('zh-TW', { hour12: false }) : '尚未上傳';
+
+// ---- 進度遮罩（上傳／下載共用）----
+function ov(title) { $('#ot').textContent = title; prog(0, ''); $('#ov').classList.remove('hide'); }
+function prog(p, s) {
+  const b = $('#ob'); b.classList.toggle('ind', p == null);
+  $('#op').textContent = p == null ? '…' : Math.floor(p) + '%';
+  b.firstElementChild.style.width = p == null ? '' : p + '%';
+  $('#os').textContent = s;
+}
+const done = () => $('#ov').classList.add('hide');
+
+// ---- 登入 ----
+async function login() {
+  $('#le').textContent = '';
+  $('#lb').disabled = true; $('#lb').textContent = '登入中…';
+  try { S = await call('login', { user: $('#u').value.trim(), pw: $('#p').value }); localStorage.setItem('s', JSON.stringify(S)); start(); }
+  catch (e) { $('#le').textContent = e.message; }
+  $('#lb').disabled = false; $('#lb').textContent = '登入';
+}
+function logout() { S = null; localStorage.removeItem('s'); $('#app').classList.add('hide'); $('#login').classList.remove('hide'); }
+async function start() {
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+  const adm = S.role === 'admin';
+  document.querySelectorAll('.adm,#newP,#addUser').forEach(e => e.classList.toggle('hide', !adm));
+  $('#who').textContent = S.user;
+  await load();
+}
+
+// ---- 大廳 ----
+async function load() {
+  $('#grid').innerHTML = '<div class="empty">載入中…</div>';
+  try { items = (await call('list')).items; } catch (e) { $('#grid').innerHTML = `<div class="empty">${e.message}</div>`; return; }
+  $('#grid').innerHTML = items.length ? '' : '<div class="empty">目前沒有交付中的影片</div>';
+  items.forEach(p => {
+    const c = document.createElement('div'); c.className = 'card'; c.tabIndex = 0;
+    c.innerHTML = `<div class="thumb"${p.fileId ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${p.fileId}&sz=w640)"` : ''}></div>
+      <div class="in"><h3></h3><div class="tags"></div><div class="time"></div></div>`;
+    c.querySelector('h3').textContent = p.title;
+    c.querySelector('.tags').textContent = tagsOf(p.tags);
+    c.querySelector('.time').textContent = when(p.uploadedAt);
+    c.onclick = () => open(p); c.onkeydown = e => e.key === 'Enter' && open(p);
+    $('#grid').append(c);
+  });
+}
+function open(p) {
+  cur = p; $('#lobby').classList.add('hide'); $('#detail').classList.remove('hide');
+  $('#pv').src = p.fileId ? `https://drive.google.com/file/d/${p.fileId}/preview` : 'about:blank';
+  $('#dt').textContent = p.title; $('#dg').textContent = tagsOf(p.tags); $('#dd').textContent = '上傳時間：' + when(p.uploadedAt);
+  $('#dl').classList.toggle('hide', !p.fileId);
+}
+$('#back').onclick = () => { $('#pv').src = 'about:blank'; $('#detail').classList.add('hide'); $('#lobby').classList.remove('hide'); };
+
+// ---- 下載（含進度）----
+$('#dl').onclick = async () => {
+  ov('正在下載「' + cur.title + '」');
+  try {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${cur.fileId}?alt=media&key=${KEY}`);
+    if (!r.ok) throw 0;
+    const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), ch = []; let got = 0;
+    for (;;) {
+      const { done: d, value } = await rd.read(); if (d) break;
+      ch.push(value); got += value.length;
+      prog(total ? got / total * 100 : null, total ? `${fmt(got)} / ${fmt(total)}` : `已接收 ${fmt(got)}`);
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(ch)); a.download = cur.title + '.mp4'; a.click();
+    prog(100, '下載完成');
+    await new Promise(r => setTimeout(r, 700));
+  } catch (e) {
+    prog(null, '改用瀏覽器直接下載…');
+    location.href = `https://drive.google.com/uc?export=download&id=${cur.fileId}`;
+    await new Promise(r => setTimeout(r, 2500));
+  }
+  done();
+};
+
+// ---- 上傳（含進度，直傳 Google）----
+async function upload(id, file) {
+  ov('正在上傳「' + file.name + '」');
+  const { url } = await call('initUpload', { name: file.name, type: file.type || 'video/mp4' });
+  const res = await new Promise((ok, no) => {
+    const x = new XMLHttpRequest(); x.open('PUT', url);
+    x.upload.onprogress = e => prog(e.loaded / e.total * 98, `${fmt(e.loaded)} / ${fmt(e.total)}`);
+    x.onload = () => x.status < 300 ? ok(JSON.parse(x.responseText)) : no(Error('上傳失敗（' + x.status + '）'));
+    x.onerror = () => no(Error('網路中斷，請重新上傳'));
+    x.send(file);
+  });
+  prog(99, '同步到雲端硬碟與工作表…');
+  await call('finishUpload', { id, fileId: res.id });
+  prog(100, '完成');
+  await new Promise(r => setTimeout(r, 600));
+}
+
+// ---- 管理員：新增／編輯／上傳修正 ----
+function editor(p) {
+  editing = p; $('#ee').textContent = '';
+  $('#et').textContent = p ? '編輯資訊' : '新增專案';
+  $('#t1').value = p ? p.title : ''; $('#t2').value = p ? p.tags : ''; $('#t3').value = p ? p.client : ''; $('#f1').value = '';
+  $('#f1').classList.toggle('hide', !!p); $('#ed').classList.remove('hide');
+}
+$('#newP').onclick = () => editor(null);
+$('#edit').onclick = () => editor(cur);
+$('#cx').onclick = () => $('#ed').classList.add('hide');
+$('#sv').onclick = async () => {
+  const title = $('#t1').value.trim(), f = $('#f1').files[0];
+  if (!title || !$('#t3').value.trim()) return $('#ee').textContent = '請填寫標題與客戶帳號';
+  if (!editing && !f) return $('#ee').textContent = '請選擇影片檔';
+  $('#ed').classList.add('hide');
+  try {
+    const { id } = await call('saveProject', { id: editing && editing.id, title, tags: $('#t2').value, client: $('#t3').value.trim() });
+    if (f) await upload(id, f);
+    done(); await load(); if (editing) $('#back').click();
+  } catch (e) { done(); alert(e.message); }
+};
+$('#rep').onclick = () => {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'video/*';
+  i.onchange = async () => {
+    try { await upload(cur.id, i.files[0]); done(); await load(); $('#back').click(); } catch (e) { done(); alert(e.message); }
+  };
+  i.click();
+};
+$('#addUser').onclick = async () => {
+  const user = prompt('新客戶帳號'); if (!user) return;
+  const pw = prompt('設定密碼'); if (!pw) return;
+  try { await call('addUser', { user, pw }); alert('已建立帳號：' + user); } catch (e) { alert(e.message); }
+};
+
+$('#lb').onclick = login; $('#p').onkeydown = e => e.key === 'Enter' && login(); $('#out').onclick = logout;
+if (S) start();
+</script>
+</body>
+</html>
