@@ -218,16 +218,16 @@ $('#dl').onclick = async () => {
 
 async function upload(id, file) {
   ov('正在上傳「' + file.name + '」');
-  const { url } = await call('initUpload', { name: file.name, type: file.type || 'video/mp4' });
-  const res = await new Promise((ok, no) => {
+  const { url } = await call('initUpload', { name: id + '_' + file.name, type: file.type || 'video/mp4' });
+  await new Promise((ok, no) => {
     const x = new XMLHttpRequest(); x.open('PUT', url);
     x.upload.onprogress = e => prog(e.loaded / e.total * 98, `${fmt(e.loaded)} / ${fmt(e.total)}`);
-    x.onload = () => x.status < 300 ? ok(JSON.parse(x.responseText)) : no(Error('上傳失敗（' + x.status + '）'));
-    x.onerror = () => no(Error('網路中斷，請重新上傳'));
+    x.onload = () => x.status < 300 ? ok() : no(Error('上傳失敗（' + x.status + '）'));
+    x.onerror = () => ok(); // 瀏覽器讀不到回應時，交給後端確認檔案是否存在
     x.send(file);
   });
   prog(99, '同步到雲端硬碟與工作表…');
-  await call('finishUpload', { id, fileId: res.id });
+  await call('finishUpload', { id, name: file.name });
   prog(100, '完成'); await new Promise(r => setTimeout(r, 600));
 }
 
