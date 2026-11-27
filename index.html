@@ -154,7 +154,7 @@ async function load() {
     c.querySelector('h3').textContent = p.title;
     c.querySelector('.tags').textContent = tagsOf(p.tags);
     c.querySelector('.time').textContent = when(p.uploadedAt);
-    c.onclick = () => open(p); c.onkeydown = e => e.key === 'Enter' && open(p);
+    c.onclick = () => open(p); c.addEventListener('keydown', e => { if (e.key === 'Enter') open(p); });
     $('#grid').append(c);
   });
 }
@@ -240,7 +240,8 @@ $('#addUser').onclick = async () => {
   try { await call('addUser', { user, pw }); alert('已建立帳號：' + user); } catch (e) { alert(e.message); }
 };
 
-$('#lb').onclick = login; $('#p').onkeydown = e => e.key === 'Enter' && login(); $('#out').onclick = logout;
+$('#lb').onclick = login; $('#out').onclick = logout;
+$('#p').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 if (S) start();
 </script>
 </body>
