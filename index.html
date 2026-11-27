@@ -61,9 +61,12 @@ aside dt{font-size:12.5px;color:var(--mute)}aside dd{margin:0}
 .bar.ind i{width:30%;animation:sl 1.2s ease-in-out infinite alternate}
 @keyframes sl{to{margin-left:70%}}
 #os{font-size:13px;color:var(--mute);margin-top:12px;font-variant-numeric:tabular-nums}
+.lb{font-size:12.5px;color:var(--mute)}
+.ck{display:grid;grid-template-columns:22px 1fr;gap:0 8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ck small{grid-column:2;color:var(--mute);word-break:break-all}.ok{color:#2f7d4f}.ng{color:#a3321f}.row{flex-wrap:wrap}
 /* 編輯視窗 */
-#ed{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(23,25,28,.45);backdrop-filter:blur(6px)}
-#ed .fm{background:var(--bg);padding:44px;width:min(520px,92vw);border-radius:2px;max-height:94vh;overflow:auto}
+#ed,#dm{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(23,25,28,.45);backdrop-filter:blur(6px)}
+#ed .fm,#dm .fm{background:var(--bg);padding:44px;width:min(520px,92vw);border-radius:2px;max-height:94vh;overflow:auto}
 .row{display:flex;gap:12px;margin-top:8px}
 @media(max-width:800px){
 #login{grid-template-columns:1fr}.lhero{padding:40px 28px;min-height:36vh}
@@ -88,6 +91,7 @@ header{padding:18px 20px;gap:16px;flex-wrap:wrap}main{padding:28px 20px}.cols{gr
   <header>
     <b>作品交付室</b>
     <span id="who" style="color:var(--mute)"></span>
+    <button class="lnk" id="diag">系統檢測</button>
     <button class="lnk" id="addUser">新增客戶帳號</button>
     <button class="btn" id="newP">新增專案</button>
     <button class="lnk" id="out">登出</button>
@@ -119,9 +123,19 @@ header{padding:18px 20px;gap:16px;flex-wrap:wrap}main{padding:28px 20px}.cols{gr
   <input id="t2" placeholder="#標註（用空白分隔，例：#婚禮 #精華）">
   <textarea id="t4" rows="5" placeholder="內容說明（拍攝日期、版本備註、注意事項…）"></textarea>
   <input id="t3" placeholder="客戶帳號">
-  <input id="f1" type="file" accept="video/*">
+  <div id="vw" style="display:grid;gap:6px"><label class="lb">影片檔</label><input id="f1" type="file" accept="video/*"></div>
+  <div style="display:grid;gap:6px"><label class="lb">封面圖片（選填，建議 16:9）</label><input id="f2" type="file" accept="image/*"></div>
   <div class="err" id="ee"></div>
   <div class="row"><button class="btn" id="sv">儲存</button><button class="btn out" id="cx">取消</button></div>
+</div></div>
+
+<div id="dm" class="hide"><div class="fm">
+  <h2>系統檢測</h2>
+  <div class="lb">由結果往回檢查：工作表 → 雲端硬碟 → 授權 → 上傳連結</div>
+  <div id="dr"></div>
+  <h2 style="font-size:16px;margin-top:8px">最近一次上傳紀錄</h2>
+  <div id="dlog"></div>
+  <div class="row"><button class="btn hide" id="fix">一鍵修復：登記雲端硬碟裡的檔案</button><button class="btn out" id="rerun">重新檢測</button><button class="btn out" id="dx">關閉</button></div>
 </div></div>
 
 <div id="ov" class="hide"><div class="ovc">
@@ -166,7 +180,7 @@ function logout() { S = null; localStorage.removeItem('s'); $('#app').classList.
 async function start() {
   $('#login').classList.add('hide'); $('#app').classList.remove('hide');
   const adm = S.role === 'admin';
-  document.querySelectorAll('.adm,#newP,#addUser').forEach(e => e.classList.toggle('hide', !adm));
+  document.querySelectorAll('.adm,#newP,#addUser,#diag').forEach(e => e.classList.toggle('hide', !adm));
   $('#who').textContent = S.user; await load();
 }
 
@@ -176,7 +190,7 @@ async function load() {
   $('#grid').innerHTML = items.length ? '' : '<div class="empty">目前沒有交付中的影片</div>';
   items.forEach(p => {
     const c = document.createElement('div'); c.className = 'card'; c.tabIndex = 0;
-    c.innerHTML = `<div class="thumb"><div class="ph"${p.fileId ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${p.fileId}&sz=w800)"` : ''}></div></div>
+    c.innerHTML = `<div class="thumb"><div class="ph"${(p.cover || p.fileId) ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${p.cover || p.fileId}&sz=w800)"` : ''}></div></div>
       <h3></h3><p class="sum"></p><div class="meta"><span class="tg"></span><span class="tm"></span></div>`;
     c.querySelector('h3').textContent = p.title;
     c.querySelector('.sum').textContent = p.content || '';
@@ -216,26 +230,59 @@ $('#dl').onclick = async () => {
   done();
 };
 
-async function upload(id, file) {
-  ov('正在上傳「' + file.name + '」');
-  const { url } = await call('initUpload', { name: id + '_' + file.name, type: file.type || 'video/mp4' });
+const LOG = JSON.parse(localStorage.getItem('lg') || '[]');
+const lg = (n, ok, d = '') => { LOG.push({ t: new Date().toLocaleTimeString('zh-TW', { hour12: false }), n, ok, d: String(d) }); localStorage.setItem('lg', JSON.stringify(LOG.slice(-14))); };
+
+async function upload(id, file, kind) {
+  const cov = kind === 'cover', name = id + (cov ? '_c_' : '_') + file.name;
+  ov('正在上傳' + (cov ? '封面' : '影片') + '「' + file.name + '」');
+  let url;
+  try { url = (await call('initUpload', { name, type: file.type || (cov ? 'image/jpeg' : 'video/mp4') })).url; lg('取得上傳連結', true); }
+  catch (e) { lg('取得上傳連結', false, e.message); throw e; }
   await new Promise((ok, no) => {
     const x = new XMLHttpRequest(); x.open('PUT', url);
     x.upload.onprogress = e => prog(e.loaded / e.total * 98, `${fmt(e.loaded)} / ${fmt(e.total)}`);
-    x.onload = () => x.status < 300 ? ok() : no(Error('上傳失敗（' + x.status + '）'));
-    x.onerror = () => ok(); // 瀏覽器讀不到回應時，交給後端確認檔案是否存在
+    x.onload = () => { lg('傳送檔案到 Drive', x.status < 300, 'HTTP ' + x.status); x.status < 300 ? ok() : no(Error('上傳失敗（' + x.status + '）')); };
+    x.onerror = () => { lg('傳送檔案到 Drive', null, '瀏覽器讀不到回應（CORS 或斷線），改由後端確認'); ok(); };
     x.send(file);
   });
   prog(99, '同步到雲端硬碟與工作表…');
-  await call('finishUpload', { id, name: file.name });
+  try { const r = await call('finishUpload', { id, kind }); lg('登記到工作表', true, r.name); }
+  catch (e) { lg('登記到工作表', false, e.message); throw e; }
   prog(100, '完成'); await new Promise(r => setTimeout(r, 600));
+}
+
+// ---- 系統檢測 ----
+function ck(box, n, ok, d) {
+  const e = document.createElement('div'); e.className = 'ck'; e.innerHTML = '<b></b><span></span><small></small>';
+  const [m, s, x] = e.children;
+  m.textContent = ok === null ? '△' : ok ? '✓' : '✗'; m.className = ok === null ? '' : ok ? 'ok' : 'ng';
+  s.textContent = n; x.textContent = d || ''; box.append(e);
+}
+async function runDiag(id = !$('#detail').classList.contains('hide') && cur ? cur.id : null) {
+  const box = $('#dr'), lb = $('#dlog'); box.textContent = '檢測中…'; lb.textContent = ''; $('#fix').classList.add('hide');
+  LOG.slice(-8).forEach(l => ck(lb, l.t + ' ' + l.n, l.ok, l.d));
+  if (!LOG.length) lb.textContent = '尚無紀錄，請先上傳一次';
+  let r;
+  try { r = await call('diagnose', { id }); }
+  catch (e) { box.textContent = ''; return ck(box, '連線：前端 → Apps Script', false, e.message + '（檢查 API 網址、部署權限，以及是否已重新部署新版本）'); }
+  box.textContent = '';
+  ck(box, '連線：前端 → Apps Script（登入有效）', true);
+  ck(box, '網域：網站與後端 ORIGIN 一致', location.origin === r.origin, '網站 ' + location.origin + ' ／ 後端 ' + r.origin);
+  r.steps.forEach(s => ck(box, s.n, s.ok, s.d));
+  if (r.fileId) {
+    try { const x = await fetch(`https://www.googleapis.com/drive/v3/files/${r.fileId}?fields=name&key=${KEY}`); ck(box, '下載：API 金鑰可讀取檔案', x.ok, 'HTTP ' + x.status + (x.ok ? '' : '（檢查金鑰、Drive API 是否啟用、網域限制）')); }
+    catch (e) { ck(box, '下載：API 金鑰可讀取檔案', false, e.message); }
+  }
+  $('#fix').classList.toggle('hide', !r.canRelink);
+  $('#fix').onclick = async () => { try { await call('relink', { id: r.id }); await load(); } catch (e) { alert(e.message); } runDiag(r.id); };
 }
 
 function editor(p) {
   editing = p; $('#ee').textContent = ''; $('#et').textContent = p ? '編輯資訊' : '新增專案';
   $('#t1').value = p ? p.title : ''; $('#t2').value = p ? p.tags : ''; $('#t3').value = p ? p.client : '';
-  $('#t4').value = p ? p.content || '' : ''; $('#f1').value = '';
-  $('#f1').classList.toggle('hide', !!p); $('#ed').classList.remove('hide');
+  $('#t4').value = p ? p.content || '' : ''; $('#f1').value = ''; $('#f2').value = '';
+  $('#vw').classList.toggle('hide', !!p); $('#ed').classList.remove('hide');
 }
 $('#newP').onclick = () => editor(null);
 $('#edit').onclick = () => editor(cur);
@@ -248,6 +295,7 @@ $('#sv').onclick = async () => {
   try {
     const { id } = await call('saveProject', { id: editing && editing.id, title, tags: $('#t2').value, content: $('#t4').value, client: $('#t3').value.trim() });
     if (f) await upload(id, f);
+    if ($('#f2').files[0]) await upload(id, $('#f2').files[0], 'cover');
     done(); await load(); if (editing) $('#back').click();
   } catch (e) { done(); alert(e.message); }
 };
@@ -263,6 +311,8 @@ $('#addUser').onclick = async () => {
 };
 
 $('#lb').onclick = login; $('#out').onclick = logout;
+$('#diag').onclick = () => { $('#dm').classList.remove('hide'); runDiag(); };
+$('#rerun').onclick = () => runDiag(); $('#dx').onclick = () => $('#dm').classList.add('hide');
 $('#p').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 if (S) start();
 </script>
