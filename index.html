@@ -212,7 +212,7 @@ function draw() {
     const c = document.createElement('div'); c.className = 'card' + (p.status ? ' done' : ''); c.tabIndex = 0;
     if (adm) c.style.setProperty('--c', `hsl(${hue(p.client)} 55% 42%)`);
     const img = p.cover || p.fileId;
-    c.innerHTML = `<div class="thumb"><div class="ph"${img ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${img}&sz=w800)"` : ''}></div>${p.status ? '<span class="bd">已交付</span>' : ''}</div>
+    c.innerHTML = `<div class="thumb"><div class="ph"${img ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${img}&sz=w800)"` : ''}></div>${p.status ? '<span class="bd">已交付</span>' : p.uploading ? '<span class="bd">上傳中</span>' : ''}</div>
       <h3></h3><p class="sum"></p><div class="meta"><span class="tg"></span><span class="tm"></span></div>`;
     c.querySelector('h3').textContent = p.title;
     c.querySelector('.sum').textContent = p.content || '';
@@ -228,7 +228,7 @@ function open(p) {
   $('#pv').src = p.fileId ? `https://drive.google.com/file/d/${p.fileId}/preview` : 'about:blank';
   $('#pv').classList.toggle('hide', !p.fileId); $('#cv').classList.toggle('hide', !!p.fileId);
   $('#cv').style.backgroundImage = p.cover ? `url(https://drive.google.com/thumbnail?id=${p.cover}&sz=w800)` : '';
-  $('#cv').dataset.t = p.status || '尚未上傳影片'; $('#dst').classList.toggle('hide', !p.status);
+  $('#cv').dataset.t = p.status || (p.uploading ? '上傳中' : '尚未上傳影片'); $('#dst').classList.toggle('hide', !p.status);
   $('#dt').textContent = p.title; $('#dc').textContent = p.content || '';
   $('#dg').textContent = tagsOf(p.tags); $('#dd').textContent = when(p.uploadedAt);
   $('#dl').classList.toggle('hide', !p.fileId); $('#del').classList.toggle('hide', !p.fileId);
@@ -236,22 +236,27 @@ function open(p) {
 $('#back').onclick = () => { $('#pv').src = 'about:blank'; $('#detail').classList.add('hide'); $('#lobby').classList.remove('hide'); };
 
 $('#dl').onclick = async () => {
-  ov('正在下載「' + cur.title + '」');
+  const U = `https://www.googleapis.com/drive/v3/files/${cur.fileId}`;
+  ov('準備下載「' + cur.title + '」'); prog(null, '連線到雲端硬碟…');
   try {
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${cur.fileId}?alt=media&key=${KEY}`);
-    if (!r.ok) throw 0;
-    const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), ch = []; let got = 0;
+    if (!KEY || KEY.startsWith('你的')) throw 0;
+    const m = await fetch(`${U}?fields=name,size&key=${KEY}`); if (!m.ok) throw 0;
+    const { name, size } = await m.json(), total = +size || 0;
+    if (total > 4e8) throw 0;   // 檔案太大：交給瀏覽器下載管理員
+    const r = await fetch(`${U}?alt=media&key=${KEY}`); if (!r.ok) throw 0;
+    const rd = r.body.getReader(), ch = []; let got = 0;
     for (;;) {
       const { done: d, value } = await rd.read(); if (d) break;
       ch.push(value); got += value.length;
       prog(total ? got / total * 100 : null, total ? `${fmt(got)} / ${fmt(total)}` : `已接收 ${fmt(got)}`);
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(ch)); a.download = cur.title + '.mp4'; a.click();
-    prog(100, '下載完成'); await new Promise(r => setTimeout(r, 700));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(ch));
+    a.download = (cur.title + '.' + (String(name).split('.').pop() || 'mp4')).replace(/[\\/:*?"<>|]/g, '_'); a.click();
+    prog(100, '下載完成'); await new Promise(r => setTimeout(r, 900));
   } catch (e) {
-    prog(null, '改用瀏覽器直接下載…');
-    location.href = `https://drive.google.com/uc?export=download&id=${cur.fileId}`;
-    await new Promise(r => setTimeout(r, 2500));
+    prog(null, '已交給瀏覽器下載，請查看下載列表');
+    location.href = `https://drive.usercontent.google.com/download?id=${cur.fileId}&export=download&confirm=t`;
+    await new Promise(r => setTimeout(r, 3500));
   }
   done();
 };
@@ -260,24 +265,28 @@ const LOG = JSON.parse(localStorage.getItem('lg') || '[]');
 const lg = (n, ok, d = '') => { LOG.push({ t: new Date().toLocaleTimeString('zh-TW', { hour12: false }), n, ok, d: String(d) }); localStorage.setItem('lg', JSON.stringify(LOG.slice(-14))); };
 
 async function upload(id, file, kind) {
-  const cov = kind === 'cover', name = id + (cov ? '_c_' : '_') + file.name;
-  ov('正在上傳' + (cov ? '封面' : '影片') + '「' + file.name + '」');
-  let url, fid;
-  try { url = (await call('initUpload', { name, type: file.type || (cov ? 'image/jpeg' : 'video/mp4') })).url; lg('取得上傳連結', true); }
-  catch (e) { lg('取得上傳連結', false, e.message); throw e; }
+  const cov = kind === 'cover', what = cov ? '封面' : '影片';
+  ov('正在上傳' + what + '「' + file.name + '」');
+  let url;
+  try { url = (await call('initUpload', { id, kind, name: file.name, type: file.type || (cov ? 'image/jpeg' : 'video/mp4') })).url; lg(what + '：取得上傳連結', true); }
+  catch (e) { lg(what + '：取得上傳連結', false, e.message); throw Error(what + '：' + e.message); }
   await new Promise((ok, no) => {
     const x = new XMLHttpRequest(); x.open('PUT', url);
-    x.upload.onprogress = e => prog(e.loaded / e.total * 98, `${fmt(e.loaded)} / ${fmt(e.total)}`);
-    x.onload = () => { try { fid = JSON.parse(x.responseText).id; } catch (e) {} lg('傳送檔案到 Drive', x.status < 300, 'HTTP ' + x.status); x.status < 300 ? ok() : no(Error('上傳失敗（' + x.status + '）')); };
-    x.onerror = () => { lg('傳送檔案到 Drive', null, '瀏覽器讀不到回應（CORS 或斷線），改由後端確認'); ok(); };
+    x.upload.onprogress = e => prog(e.loaded / e.total * 97, `${fmt(e.loaded)} / ${fmt(e.total)}`);
+    x.onload = () => { lg(what + '：傳送到 Drive', x.status < 300, 'HTTP ' + x.status); x.status < 300 ? ok() : no(Error(what + '上傳失敗（HTTP ' + x.status + '）')); };
+    x.onerror = () => { lg(what + '：傳送到 Drive', null, '瀏覽器讀不到回應，改由後端確認檔案'); ok(); };
     x.send(file);
   });
-  prog(99, '同步到雲端硬碟與工作表…');
-  for (let i = 1; ; i++) {
-    try { const r = await call('finishUpload', { id, kind, fileId: fid }); lg('登記到工作表', true, r.name); break; }
-    catch (e) { lg('登記到工作表（第' + i + '次）', false, e.message); if (i >= 5 || !/找不到檔案/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 2500)); }
+  prog(99, '確認檔案已進入雲端硬碟…');
+  for (let i = 1; i <= 8; i++) {
+    try {
+      const r = await call('finishUpload', { id, kind });
+      if (!r.pending) { lg(what + '：已登記到工作表', true); prog(100, '完成'); await new Promise(r => setTimeout(r, 500)); return; }
+      lg(what + '：等待檔案出現（第' + i + '次）', null);
+    } catch (e) { lg(what + '：確認', null, e.message); }
+    await new Promise(r => setTimeout(r, 2500));
   }
-  prog(100, '完成'); await new Promise(r => setTimeout(r, 600));
+  throw Error(what + '：檔案沒有出現在雲端硬碟，上傳可能未完成，請重新上傳');
 }
 
 // ---- 系統檢測 ----
@@ -316,16 +325,17 @@ $('#newP').onclick = () => editor(null);
 $('#edit').onclick = () => editor(cur);
 $('#cx').onclick = () => $('#ed').classList.add('hide');
 $('#sv').onclick = async () => {
-  const title = $('#t1').value.trim(), f = $('#f1').files[0];
+  const title = $('#t1').value.trim(), f = $('#f1').files[0], cv = $('#f2').files[0];
   if (!title || !$('#t3').value.trim()) return $('#ee').textContent = '請填寫標題與客戶帳號';
   if (!editing && !f) return $('#ee').textContent = '請選擇影片檔';
-  $('#ed').classList.add('hide');
+  $('#ed').classList.add('hide'); const errs = [];
   try {
     const { id } = await call('saveProject', { id: editing && editing.id, title, tags: $('#t2').value, content: $('#t4').value, client: $('#t3').value.trim() });
-    if (f) await upload(id, f);
-    if ($('#f2').files[0]) await upload(id, $('#f2').files[0], 'cover');
-    done(); await load(); if (editing) $('#back').click();
-  } catch (e) { done(); alert(e.message); }
+    if (cv) try { await upload(id, cv, 'cover'); } catch (e) { errs.push(e.message); }
+    if (f) try { await upload(id, f); } catch (e) { errs.push(e.message); }
+  } catch (e) { errs.push(e.message); }
+  done(); await load(); if (editing) $('#back').click();
+  if (errs.length) alert(errs.join('\n') + '\n\n請按「系統檢測」查看原因');
 };
 $('#rep').onclick = () => {
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'video/*';
