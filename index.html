@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>作品交付室</title>
+<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#17191c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="交付室">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f3f3f1;--ink:#17191c;--mute:#7a7f85;--line:#d9dad7;--acc:#2b3a67;--serif:"Noto Serif TC",serif}
@@ -109,13 +117,15 @@ header{padding:18px 20px;gap:16px;flex-wrap:wrap}main{padding:28px 20px}.cols{gr
       <button class="lnk" id="back">← 返回大廳</button>
       <div class="cols">
         <div><iframe id="pv" allow="autoplay; fullscreen" allowfullscreen></iframe><div id="cv" class="hide"></div></div>
-        <div><span class="bd2 hide" id="dst">已交付</span><h2 id="dt"></h2><div id="dc"></div>
+        <div><span class="bd2 hide" id="dst">已交付</span><span class="bd2 hide" id="cfm" style="background:#a9d9ba"></span><h2 id="dt"></h2><div id="dc"></div>
         <aside style="margin-top:32px">
           <dl>
             <div><dt>標註</dt><dd id="dg" style="color:var(--acc)"></dd></div>
             <div><dt>上傳時間</dt><dd id="dd"></dd></div>
           </dl>
           <button class="btn" id="dl">下載影片</button>
+          <button class="btn out" id="dlc">下載封面</button>
+          <button class="btn hide" id="ok">確認交付</button>
           <button class="btn out adm" id="rep">上傳修正版</button>
           <button class="btn out adm" id="edit">編輯資訊</button>
           <button class="btn out adm" id="del">標記為已交付並刪除影片</button>
@@ -149,6 +159,7 @@ header{padding:18px 20px;gap:16px;flex-wrap:wrap}main{padding:28px 20px}.cols{gr
 <div id="ov" class="hide"><div class="ovc">
   <div id="ot"></div><div class="pct" id="op">0%</div>
   <div class="bar" id="ob"><i></i></div><div id="os"></div>
+  <div class="row" style="margin-top:22px"><button class="btn hide" id="sv2">儲存到相簿</button><button class="btn out hide" id="ovx">關閉</button></div>
 </div></div>
 
 <script>
@@ -169,7 +180,7 @@ const fmt = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) +
 const tagsOf = s => String(s || '').split(/[\s,，]+/).filter(Boolean).map(t => t.startsWith('#') ? t : '#' + t).join(' ');
 const when = d => d ? new Date(d).toLocaleString('zh-TW', { hour12: false }) : '尚未上傳';
 
-function ov(title) { $('#ot').textContent = title; prog(0, ''); $('#ov').classList.remove('hide'); }
+function ov(title) { $('#ot').textContent = title; $('#sv2').classList.add('hide'); $('#ovx').classList.add('hide'); prog(0, ''); $('#ov').classList.remove('hide'); }
 function prog(p, s) {
   const b = $('#ob'); b.classList.toggle('ind', p == null);
   $('#op').textContent = p == null ? '…' : Math.floor(p) + '%';
@@ -212,7 +223,7 @@ function draw() {
     const c = document.createElement('div'); c.className = 'card' + (p.status ? ' done' : ''); c.tabIndex = 0;
     if (adm) c.style.setProperty('--c', `hsl(${hue(p.client)} 55% 42%)`);
     const img = p.cover || p.fileId;
-    c.innerHTML = `<div class="thumb"><div class="ph"${img ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${img}&sz=w800)"` : ''}></div>${p.status ? '<span class="bd">已交付</span>' : p.uploading ? '<span class="bd">上傳中</span>' : ''}</div>
+    c.innerHTML = `<div class="thumb"><div class="ph"${img ? ` style="background-image:url(https://drive.google.com/thumbnail?id=${img}&sz=w800)"` : ''}></div>${p.status ? '<span class="bd">已交付</span>' : p.uploading ? '<span class="bd">上傳中</span>' : p.confirmed ? '<span class="bd" style="background:#a9d9ba">已確認交付</span>' : ''}</div>
       <h3></h3><p class="sum"></p><div class="meta"><span class="tg"></span><span class="tm"></span></div>`;
     c.querySelector('h3').textContent = p.title;
     c.querySelector('.sum').textContent = p.content || '';
@@ -231,17 +242,21 @@ function open(p) {
   $('#cv').dataset.t = p.status || (p.uploading ? '上傳中' : '尚未上傳影片'); $('#dst').classList.toggle('hide', !p.status);
   $('#dt').textContent = p.title; $('#dc').textContent = p.content || '';
   $('#dg').textContent = tagsOf(p.tags); $('#dd').textContent = when(p.uploadedAt);
-  $('#dl').classList.toggle('hide', !p.fileId); $('#del').classList.toggle('hide', !p.fileId);
+  $('#dl').classList.toggle('hide', !p.fileId); $('#del').classList.toggle('hide', S.role !== 'admin' || !p.fileId);
+  $('#dlc').classList.toggle('hide', !p.cover);
+  $('#ok').classList.toggle('hide', S.role === 'admin' || !p.fileId || !!p.confirmed || !!p.status);
+  $('#cfm').classList.toggle('hide', !p.confirmed); $('#cfm').textContent = '已於 ' + when(p.confirmed) + ' 確認交付';
 }
 $('#back').onclick = () => { $('#pv').src = 'about:blank'; $('#detail').classList.add('hide'); $('#lobby').classList.remove('hide'); };
 
-$('#dl').onclick = async () => {
-  const U = `https://www.googleapis.com/drive/v3/files/${cur.fileId}`;
-  ov('準備下載「' + cur.title + '」'); prog(null, '連線到雲端硬碟…');
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+async function dlFile(fileId, label) {
+  const U = `https://www.googleapis.com/drive/v3/files/${fileId}`;
+  ov('準備下載「' + label + '」'); prog(null, '連線到雲端硬碟…');
   try {
     if (!KEY || KEY.startsWith('你的')) throw 0;
-    const m = await fetch(`${U}?fields=name,size&key=${KEY}`); if (!m.ok) throw 0;
-    const { name, size } = await m.json(), total = +size || 0;
+    const m = await fetch(`${U}?fields=name,size,mimeType&key=${KEY}`); if (!m.ok) throw 0;
+    const { name, size, mimeType } = await m.json(), total = +size || 0;
     if (total > 4e8) throw 0;   // 檔案太大：交給瀏覽器下載管理員
     const r = await fetch(`${U}?alt=media&key=${KEY}`); if (!r.ok) throw 0;
     const rd = r.body.getReader(), ch = []; let got = 0;
@@ -250,16 +265,27 @@ $('#dl').onclick = async () => {
       ch.push(value); got += value.length;
       prog(total ? got / total * 100 : null, total ? `${fmt(got)} / ${fmt(total)}` : `已接收 ${fmt(got)}`);
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(ch));
-    a.download = (cur.title + '.' + (String(name).split('.').pop() || 'mp4')).replace(/[\\/:*?"<>|]/g, '_'); a.click();
+    const fname = (label + '.' + (String(name).split('.').pop() || 'mp4')).replace(/[\\/:*?"<>|]/g, '_');
+    const file = new File(ch, fname, { type: mimeType || 'application/octet-stream' });
+    // iPhone：開啟系統分享選單，選「儲存影片／儲存圖像」即存入相簿（需要一次新的點擊）
+    if (isIOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+      prog(100, '下載完成，請按下方按鈕存入相簿');
+      $('#sv2').classList.remove('hide'); $('#ovx').classList.remove('hide');
+      $('#sv2').onclick = async () => { try { await navigator.share({ files: [file] }); done(); } catch (e) { if (e.name !== 'AbortError') alert('無法開啟分享選單：' + e.message); } };
+      $('#ovx').onclick = done;
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname; a.click();
     prog(100, '下載完成'); await new Promise(r => setTimeout(r, 900));
   } catch (e) {
     prog(null, '已交給瀏覽器下載，請查看下載列表');
-    location.href = `https://drive.usercontent.google.com/download?id=${cur.fileId}&export=download&confirm=t`;
+    location.href = `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`;
     await new Promise(r => setTimeout(r, 3500));
   }
   done();
-};
+}
+$('#dl').onclick = () => dlFile(cur.fileId, cur.title);
+$('#dlc').onclick = () => dlFile(cur.cover, cur.title + '_封面');
 
 const LOG = JSON.parse(localStorage.getItem('lg') || '[]');
 const lg = (n, ok, d = '') => { LOG.push({ t: new Date().toLocaleTimeString('zh-TW', { hour12: false }), n, ok, d: String(d) }); localStorage.setItem('lg', JSON.stringify(LOG.slice(-14))); };
@@ -350,6 +376,11 @@ $('#addUser').onclick = async () => {
 
 $('#lf').addEventListener('submit', e => { e.preventDefault(); login(); }); $('#out').onclick = logout;
 $('#rf').onclick = () => load();
+$('#ok').onclick = async () => {
+  if (!confirm('確認已收到影片並完成交付？\n確認後會記錄交付時間，影片仍可繼續下載。')) return;
+  ov('正在送出…'); prog(null, '');
+  try { await call('confirm', { id: cur.id }); done(); await load(); $('#back').click(); } catch (e) { done(); alert(e.message); }
+};
 $('#del').onclick = async () => {
   if (!confirm('確定標記為「已交付」？\n雲端硬碟中的影片會被刪除（垃圾桶保留 30 天），封面與專案資料保留，客戶將無法再下載。')) return;
   ov('正在處理…'); prog(null, '移除雲端硬碟影片、更新工作表');
